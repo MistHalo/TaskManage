@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>任务管理系统 - Web客户端</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f5f5f5;
+        }
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+        .chat-panel {
+            flex: 1;
+            background: white;
+            border-right: 1px solid #ddd;
+            display: flex;
+            flex-direction: column;
+        }
+        .task-board {
+            flex: 2;
+            background: white;
+            display: flex;
+            flex-direction: column;
+        }
+        .messages {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+        .message-input {
+            padding: 20px;
+            border-top: 1px solid #ddd;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 10px;
+            border-radius: 10px;
+            max-width: 80%;
+        }
+        .user-message {
+            background: #007bff;
+            color: white;
+            margin-left: auto;
+        }
+        .agent-message {
+            background: #f1f1f1;
+            color: black;
+        }
+        .task-columns {
+            display: flex;
+            flex: 1;
+            padding: 20px;
+            gap: 20px;
+        }
+        .column {
+            flex: 1;
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+        }
+        .column h3 {
+            margin-top: 0;
+            text-align: center;
+        }
+        .task-card {
+            background: white;
+            border-radius: 6px;
+            padding: 10px;
+            margin-bottom: 10px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .task-title {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .task-priority {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .priority-high { background: red; }
+        .priority-medium { background: yellow; }
+        .priority-low { background: green; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 左侧聊天面板 -->
+        <div class="chat-panel">
+            <div class="messages" id="messages">
+                <div class="message agent-message">
+                    <strong>Agent:</strong> 您好！我是任务管理助手，可以通过聊天来管理您的任务。
+                </div>
+            </div>
+            <div class="message-input">
+                <input type="text" id="messageInput" placeholder="输入消息..." style="width: 70%; padding: 10px;">
+                <button onclick="sendMessage()" style="padding: 10px 20px;">发送</button>
+            </div>
+        </div>
+        
+        <!-- 右侧任务看板 -->
+        <div class="task-board">
+            <div class="task-columns">
+                <div class="column">
+                    <h3>Todo</h3>
+                    <div id="todo-tasks"></div>
+                </div>
+                <div class="column">
+                    <h3>In Progress</h3>
+                    <div id="in-progress-tasks"></div>
+                </div>
+                <div class="column">
+                    <h3>Done</h3>
+                    <div id="done-tasks"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 获取任务列表
+        async function loadTasks() {
+            try {
+                const response = await fetch('http://localhost:8000/tasks');
+                const tasks = await response.json();
+                renderTasks(tasks);
+            } catch (error) {
+                console.error('获取任务失败:', error);
+            }
+        }
+
+        // 渲染任务
+        function renderTasks(tasks) {
+            const todoDiv = document.getElementById('todo-tasks');
+            const inProgressDiv = document.getElementById('in-progress-tasks');
+            const doneDiv = document.getElementById('done-tasks');
+            
+            todoDiv.innerHTML = '';
+            inProgressDiv.innerHTML = '';
+            doneDiv.innerHTML = '';
+            
+            tasks.forEach(task => {
+                const taskCard = document.createElement('div');
+                taskCard.className = 'task-card';
+                taskCard.innerHTML = `
+                    <div class="task-title">
+                        <span class="task-priority priority-${task.priority}"></span>
+                        ${task.title}
+                    </div>
+                    <div style="font-size: 12px; color: #666;">
+                        ${task.description || '无描述'}
+                    </div>
+                `;
+                
+                if (task.status === 'todo') {
+                    todoDiv.appendChild(taskCard);
+                } else if (task.status === 'in_progress') {
+                    inProgressDiv.appendChild(taskCard);
+                } else if (task.status === 'done') {
+                    doneDiv.appendChild(taskCard);
+                }
+            });
+        }
+
+        // 发送消息
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            // 显示用户消息
+            addMessage('user', message);
+            input.value = '';
+            
+            try {
+                const response = await fetch('http://localhost:8000/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ message: message })
+                });
+                
+                if (response.ok) {
+                    // 模拟SSE响应处理
+                    addMessage('agent', 'Agent正在思考...');
+                    
+                    setTimeout(() => {
+                        addMessage('agent', 'Agent正在处理您的请求...');
+                        
+                        setTimeout(() => {
+                            if (message.includes('创建任务')) {
+                                addMessage('agent', '已创建任务！');
+                                loadTasks(); // 刷新任务列表
+                            } else if (message.includes('列出任务')) {
+                                addMessage('agent', '正在列出任务...');
+                                loadTasks();
+                            } else {
+                                addMessage('agent', `我收到了您的消息: ${message}`);
+                            }
+                        }, 1000);
+                    }, 1000);
+                }
+            } catch (error) {
+                addMessage('agent', '网络错误，请检查后端服务是否运行');
+            }
+        }
+
+        // 添加消息到聊天面板
+        function addMessage(sender, content) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}-message`;
+            messageDiv.innerHTML = `<strong>${sender === 'user' ? '您' : 'Agent'}:</strong> ${content}`;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        // 回车发送消息
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        // 初始化加载任务
+        loadTasks();
+        
+        // 每5秒自动刷新任务列表
+        setInterval(loadTasks, 5000);
+    </script>
+</body>
+</html>
